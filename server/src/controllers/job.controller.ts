@@ -52,3 +52,20 @@ export const createJobController = async (
   }
 };
 
+export const updateJobStatusController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const recruiterId = req.user!.userId;
+    const job = await jobService.updateJobStatus(req.params.id, recruiterId, req.body.status);
+    res.status(200).json({
+      success: true,
+      job,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+

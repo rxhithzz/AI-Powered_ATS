@@ -221,7 +221,13 @@ export default function JobDetailPage() {
                   AI Match Calculated: {applicationResult.matchScore}% Compatibility
                 </h4>
                 <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                  Status: <span className="font-semibold">{applicationResult.status}</span>. Matched skills: {applicationResult.skillsMatched.join(", ")}
+                  Status: <span className="font-semibold">{applicationResult.status || "Applied"}</span>
+                  {(applicationResult.skillsMatched ?? []).length > 0 && (
+                    <>
+                      {". Matched skills: "}
+                      {(applicationResult.skillsMatched ?? []).join(", ")}
+                    </>
+                  )}
                 </p>
               </div>
             </div>

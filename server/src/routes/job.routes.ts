@@ -4,6 +4,7 @@ import {
   createJobController,
   getJobByIdController,
   getJobsController,
+  updateJobStatusController,
 } from "../controllers/job.controller";
 import {
   applyToJobController,
@@ -11,7 +12,7 @@ import {
 } from "../controllers/application.controller";
 import { requireAuth, requireRole } from "../middleware/auth.middleware";
 import { validateBody } from "../middleware/validate.middleware";
-import { createJobSchema } from "../validations/job.validation";
+import { createJobSchema, updateJobStatusSchema } from "../validations/job.validation";
 
 const router = Router();
 
@@ -28,6 +29,15 @@ router.post(
   requireRole(Role.RECRUITER),
   validateBody(createJobSchema),
   createJobController
+);
+
+// PATCH /jobs/:id (Requires RECRUITER role who owns the job)
+router.patch(
+  "/:id",
+  requireAuth,
+  requireRole(Role.RECRUITER),
+  validateBody(updateJobStatusSchema),
+  updateJobStatusController
 );
 
 // POST /jobs/:id/apply (Requires CANDIDATE role)

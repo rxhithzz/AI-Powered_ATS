@@ -28,3 +28,11 @@ export const createJobSchema = z.object({
 
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 
+export const updateJobStatusSchema = z.object({
+  status: z.enum(["OPEN", "CLOSED"], {
+    errorMap: () => ({ message: "Status must be either OPEN or CLOSED" }),
+  }),
+});
+
+export type UpdateJobStatusInput = z.infer<typeof updateJobStatusSchema>;
+

@@ -7,6 +7,7 @@ import {
   APPLICATION_STATUS_MAP,
   BACKEND_STATUSES,
   api,
+  resolveAssetUrl,
   toBackendStatus,
 } from "@/lib/api";
 import { Application, ApplicationStatus, Job } from "@/lib/types";
@@ -29,6 +30,7 @@ import {
   ArrowDownUp,
   Briefcase,
   CheckCircle2,
+  ExternalLink,
   FileText,
   MapPin,
   Plus,
@@ -57,6 +59,7 @@ export default function RecruiterDashboard() {
 
   // Status update tracking
   const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
+  const [updatingJobId, setUpdatingJobId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -208,6 +211,33 @@ export default function RecruiterDashboard() {
       });
     } finally {
       setUpdatingAppId(null);
+    }
+  };
+
+  const handleToggleJobStatus = async (job: Job) => {
+    const nextStatus: "OPEN" | "CLOSED" = job.status === "CLOSED" ? "OPEN" : "CLOSED";
+    setUpdatingJobId(job.id);
+    setBannerMessage(null);
+    try {
+      const updatedJob = await api.jobs.updateStatus(job.id, nextStatus);
+      setJobApplicantGroups((prev) =>
+        prev.map((group) =>
+          group.job.id === job.id
+            ? { ...group, job: { ...group.job, status: updatedJob.status || nextStatus } }
+            : group
+        )
+      );
+      setBannerMessage({
+        type: "success",
+        text: `Job "${job.title}" is now ${nextStatus}.`,
+      });
+    } catch (err: unknown) {
+      setBannerMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update job status.",
+      });
+    } finally {
+      setUpdatingJobId(null);
     }
   };
 
@@ -375,6 +405,60 @@ export default function RecruiterDashboard() {
           </Card>
         )}
 
+        {/* Recruiter Job Postings Management */}
+        {!loading && jobApplicantGroups.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Briefcase className="w-5 h-5 text-indigo-600" />
+                My Job Postings
+              </CardTitle>
+              <CardDescription>
+                Close a job to stop accepting new applications, or reopen it anytime.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {jobApplicantGroups.map(({ job, applicants }) => {
+                  const isClosed = job.status === "CLOSED";
+                  const isUpdating = updatingJobId === job.id;
+                  return (
+                    <div
+                      key={job.id}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                            {job.title}
+                          </span>
+                          <Badge variant={isClosed ? "danger" : "success"} className="text-[11px]">
+                            {isClosed ? "CLOSED" : "OPEN"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {job.location} • {applicants.length} applicant
+                          {applicants.length === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isClosed ? "outline" : "secondary"}
+                        isLoading={isUpdating}
+                        disabled={isUpdating}
+                        onClick={() => handleToggleJobStatus(job)}
+                      >
+                        {isClosed ? "Reopen job" : "Close job"}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Applicants Table & Filtering Section */}
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -499,10 +583,23 @@ export default function RecruiterDashboard() {
 
                     {/* Resume */}
                     <TableCell>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400 font-mono">
-                        <FileText className="w-3.5 h-3.5 text-indigo-500" />
-                        {app.resumeFileName || "resume.pdf"}
-                      </span>
+                      {resolveAssetUrl(app.resumeUrl) ? (
+                        <a
+                          href={resolveAssetUrl(app.resumeUrl)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-mono"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span>{app.resumeFileName || "resume.pdf"}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400 font-mono">
+                          <FileText className="w-3.5 h-3.5 text-indigo-500" />
+                          {app.resumeFileName || "resume.pdf"}
+                        </span>
+                      )}
                     </TableCell>
 
                     {/* Status Dropdown / Action */}

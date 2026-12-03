@@ -343,7 +343,9 @@ export async function mockRegister(
 export async function mockGetMe(token?: string | null): Promise<{ success: boolean; user: User }> {
   await delay();
   if (!token) {
-    throw new Error("Unauthorized: No token provided");
+    const err = new Error("Unauthorized: No token provided");
+    (err as any).status = 401;
+    throw err;
   }
 
   const parts = token.split("-");
@@ -427,6 +429,7 @@ export async function mockCreateJob(
       "Problem-solving mindset and independent project delivery",
     ],
     skills: input.skills,
+    status: "OPEN",
     recruiterId,
     createdAt: new Date().toISOString(),
   };
@@ -436,6 +439,25 @@ export async function mockCreateJob(
     success: true,
     message: "Job opening created successfully",
     job: newJob,
+  };
+}
+
+export async function mockUpdateJobStatus(
+  jobId: string,
+  status: "OPEN" | "CLOSED"
+): Promise<{ success: boolean; job: Job }> {
+  await delay();
+  const idx = jobsState.findIndex((j) => j.id === jobId);
+  if (idx === -1) {
+    throw new Error("Job not found");
+  }
+  jobsState[idx] = {
+    ...jobsState[idx],
+    status,
+  };
+  return {
+    success: true,
+    job: jobsState[idx],
   };
 }
 

@@ -24,6 +24,7 @@ export interface Job {
   description: string;
   requirements?: string[];
   skills: string[];
+  status?: "OPEN" | "CLOSED";
   recruiterId: string;
   createdAt: string;
   recruiter?: {
@@ -58,6 +59,7 @@ export interface Application {
   candidateId: string;
   candidateName: string;
   candidateEmail: string;
+  resumeUrl?: string | null;
   resumeFileName?: string;
   matchScore: number; // 0 - 100
   skillsMatched: string[];

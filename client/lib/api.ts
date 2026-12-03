@@ -22,6 +22,7 @@ import {
   mockLogin,
   mockRegister,
   mockUpdateApplicationStatus,
+  mockUpdateJobStatus,
   mockUploadResume,
 } from "./mocks";
 
@@ -33,14 +34,35 @@ export const USE_MOCKS =
     ? true
     : process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
+const TOKEN_STORAGE_KEY = "ats_auth_token";
 let inMemoryToken: string | null = null;
 
 export function setAuthToken(token: string | null) {
   inMemoryToken = token;
+  if (typeof window !== "undefined") {
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  }
 }
 
 export function getAuthToken(): string | null {
+  if (!inMemoryToken && typeof window !== "undefined") {
+    inMemoryToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  }
   return inMemoryToken;
+}
+
+export function resolveAssetUrl(fileUrl?: string | null): string | null {
+  if (!fileUrl) return null;
+  if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+    return fileUrl;
+  }
+  const serverOrigin = API_BASE_URL.replace(/\/api\/?$/, "").replace(/\/+$/, "");
+  const cleanPath = fileUrl.startsWith("/") ? fileUrl : `/${fileUrl}`;
+  return `${serverOrigin}${cleanPath}`;
 }
 
 interface RequestOptions extends RequestInit {
@@ -114,8 +136,9 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     ...(options.headers as Record<string, string>),
   };
 
-  if (options.requiresAuth !== false && inMemoryToken) {
-    headers["Authorization"] = `Bearer ${inMemoryToken}`;
+  const token = getAuthToken();
+  if (options.requiresAuth !== false && token) {
+    headers["Authorization"] = `Bearer ${token}`;
   }
 
   // Clean double-slashes when joining base url
@@ -139,10 +162,27 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     } catch {
       errorMessage = response.statusText || errorMessage;
     }
-    throw new Error(errorMessage);
+    const err = new Error(errorMessage);
+    (err as any).status = response.status;
+    throw err;
   }
 
   return response.json();
+}
+
+function normalizeApplication(rawApp: any): Application {
+  if (!rawApp) return rawApp;
+  return {
+    ...rawApp,
+    matchScore: typeof rawApp.matchScore === "number" ? rawApp.matchScore : 0,
+    skillsMatched: Array.isArray(rawApp.skillsMatched)
+      ? rawApp.skillsMatched
+      : Array.isArray(rawApp.skills)
+      ? rawApp.skills
+      : [],
+    skillsMissing: Array.isArray(rawApp.skillsMissing) ? rawApp.skillsMissing : [],
+    status: formatApplicationStatus(rawApp.status) as Application["status"],
+  };
 }
 
 function normalizeCandidateSkills(rawData: any): CandidateSkill[] {
@@ -205,9 +245,10 @@ export const api = {
     },
 
     async getMe(): Promise<User> {
+      const token = getAuthToken();
       let rawData: any;
       if (USE_MOCKS) {
-        rawData = await mockGetMe(inMemoryToken);
+        rawData = await mockGetMe(token);
       } else {
         rawData = await request<any>("/auth/me", {
           method: "GET",
@@ -269,6 +310,21 @@ export const api = {
       const job = rawData && "job" in rawData ? rawData.job : rawData;
       return normalizeJob(job);
     },
+
+    async updateStatus(jobId: string, status: "OPEN" | "CLOSED"): Promise<Job> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockUpdateJobStatus(jobId, status);
+      } else {
+        rawData = await request<any>(`/jobs/${jobId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
+      }
+
+      const job = rawData && "job" in rawData ? rawData.job : rawData;
+      return normalizeJob(job);
+    },
   },
 
   candidate: {
@@ -297,10 +353,11 @@ export const api = {
       formData.append("resume", file);
 
       const cleanBase = API_BASE_URL.replace(/\/+$/, "");
+      const token = getAuthToken();
       const response = await fetch(`${cleanBase}/resumes`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${inMemoryToken}`,
+          Authorization: `Bearer ${token}`,
         },
         body: formData,
       });
@@ -333,7 +390,7 @@ export const api = {
       }
 
       const list = Array.isArray(rawData) ? rawData : rawData?.applications || rawData?.data || [];
-      return list;
+      return list.map(normalizeApplication);
     },
 
     async apply(jobId: string, candidate: User): Promise<Application> {
@@ -347,7 +404,7 @@ export const api = {
       }
 
       const app = rawData && "application" in rawData ? rawData.application : rawData;
-      return app;
+      return normalizeApplication(app);
     },
 
     async getSkills(userId?: string): Promise<CandidateSkill[]> {

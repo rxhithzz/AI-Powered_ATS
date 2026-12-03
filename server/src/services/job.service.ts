@@ -1,6 +1,6 @@
 import { JobStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { NotFoundError } from "../lib/errors";
+import { ForbiddenError, NotFoundError } from "../lib/errors";
 import { CreateJobInput } from "../validations/job.validation";
 
 export class JobService {
@@ -105,6 +105,44 @@ export class JobService {
     });
 
     return newJob;
+  }
+
+  /**
+   * Recruiter: Update job status (OPEN | CLOSED)
+   */
+  async updateJobStatus(jobId: string, recruiterId: string, status: JobStatus) {
+    const existing = await prisma.job.findUnique({
+      where: { id: jobId },
+      select: { id: true, recruiterId: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundError(`Job with ID '${jobId}' was not found`);
+    }
+
+    if (existing.recruiterId !== recruiterId) {
+      throw new ForbiddenError("You can only update your own job postings");
+    }
+
+    return prisma.job.update({
+      where: { id: jobId },
+      data: { status },
+      include: {
+        skills: {
+          select: {
+            id: true,
+            skill: true,
+            required: true,
+          },
+        },
+        recruiter: {
+          select: {
+            id: true,
+            email: true,
+          },
+        },
+      },
+    });
   }
 
   /**

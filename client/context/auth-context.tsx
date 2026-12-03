@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import { Role, User } from "@/lib/types";
 
@@ -17,11 +18,12 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [token, setTokenState] = useState<string | null>(getAuthToken());
+  const [token, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // On mount, fetch /auth/me if token exists in memory
+  // On mount, restore token from localStorage and fetch /auth/me
   useEffect(() => {
     async function loadUser() {
       const currentToken = getAuthToken();
@@ -30,22 +32,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      setTokenState(currentToken);
       try {
         const fetchedUser = await api.auth.getMe();
         setUser(fetchedUser);
-        setTokenState(currentToken);
-      } catch (err) {
+      } catch (err: unknown) {
         console.warn("Failed to fetch current user on load:", err);
         setAuthToken(null);
         setTokenState(null);
         setUser(null);
+        if ((err as { status?: number })?.status === 401) {
+          router.push("/login");
+        }
       } finally {
         setIsLoading(false);
       }
     }
 
     loadUser();
-  }, []);
+  }, [router]);
 
   const login = async (email: string, password: string): Promise<User> => {
     setIsLoading(true);

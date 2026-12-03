@@ -49,4 +49,28 @@ describe("Jobs endpoints", () => {
     expect(res.body.job.id).toBe(created.id);
     expect(res.body.job.title).toBe("Platform Engineer");
   });
+
+  it("PATCH /jobs/:id closes a job and closed jobs reject applications with 400", async () => {
+    const recruiter = await createTestUser("RECRUITER");
+    const candidate = await createTestUser("CANDIDATE");
+    const job = await createTestJob(recruiter.token, { title: "Closing Soon Role" });
+
+    // Close the job
+    const closeRes = await request(app)
+      .patch(`/jobs/${job.id}`)
+      .set("Authorization", `Bearer ${recruiter.token}`)
+      .send({ status: "CLOSED" });
+
+    expect(closeRes.status).toBe(200);
+    expect(closeRes.body.success).toBe(true);
+    expect(closeRes.body.job.status).toBe("CLOSED");
+
+    // Candidate cannot apply to closed job
+    const applyRes = await request(app)
+      .post(`/jobs/${job.id}/apply`)
+      .set("Authorization", `Bearer ${candidate.token}`);
+
+    expect(applyRes.status).toBe(400);
+    expect(applyRes.body.message).toMatch(/closed/i);
+  });
 });
