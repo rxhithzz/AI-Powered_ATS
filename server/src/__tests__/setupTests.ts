@@ -39,7 +39,7 @@ export async function resetDatabase(): Promise<void> {
 
   // Truncate tables in dependency order (child tables first, parent tables last)
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "application_events", "applications", "candidate_skills", "resumes", "job_skills", "jobs", "users" RESTART IDENTITY CASCADE;'
+    'TRUNCATE TABLE "interviews", "application_events", "applications", "candidate_skills", "resumes", "job_skills", "jobs", "users" RESTART IDENTITY CASCADE;'
   );
 }
 

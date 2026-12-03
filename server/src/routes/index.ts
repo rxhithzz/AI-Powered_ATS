@@ -6,6 +6,7 @@ import healthRoutes from "./health.routes";
 import resumeRoutes from "./resume.routes";
 import candidateRoutes from "./candidate.routes";
 import applicationRoutes from "./application.routes";
+import interviewRoutes from "./interview.routes";
 
 export const registerRoutes = (router: Router): void => {
   router.use("/auth", authRoutes);
@@ -15,6 +16,7 @@ export const registerRoutes = (router: Router): void => {
   router.use("/candidate", candidateRoutes);
   router.use("/candidates", candidateRoutes);
   router.use("/applications", applicationRoutes);
+  router.use("/interviews", interviewRoutes);
   router.use("/health", healthRoutes);
 };
 

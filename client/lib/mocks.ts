@@ -1,4 +1,4 @@
-import { Application, CandidateProfile, CandidateSkill, Job, Role, User } from "./types";
+import { Application, CandidateProfile, CandidateSkill, Interview, Job, Role, User } from "./types";
 
 const delay = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -266,6 +266,7 @@ export const MOCK_APPLICATIONS: Application[] = [
 // In-memory runtime state for the session
 const jobsState: Job[] = [...MOCK_JOBS];
 const applicationsState: Application[] = [...MOCK_APPLICATIONS];
+const interviewsState: Interview[] = [];
 const candidateProfiles: Record<string, CandidateProfile> = {
   usr_cand_01: { ...MOCK_CANDIDATE_PROFILE },
 };
@@ -593,11 +594,81 @@ export async function mockDeleteCandidateSkill(
   return { success: true };
 }
 
+export async function mockGetApplicationInterviews(
+  applicationId: string
+): Promise<{ success: boolean; count: number; interviews: Interview[] }> {
+  await delay();
+  const list = interviewsState
+    .filter((i) => i.applicationId === applicationId)
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  return {
+    success: true,
+    count: list.length,
+    interviews: list,
+  };
+}
+
+export async function mockScheduleInterview(
+  applicationId: string,
+  input: { scheduledAt: string; durationMinutes: number; location: string }
+): Promise<{ success: boolean; interview: Interview }> {
+  await delay();
+  const newStart = new Date(input.scheduledAt).getTime();
+  if (Number.isNaN(newStart) || newStart <= Date.now()) {
+    throw new Error("scheduledAt must be in the future");
+  }
+  const newEnd = newStart + input.durationMinutes * 60_000;
+
+  const overlap = interviewsState.some((existing) => {
+    if (existing.status !== "SCHEDULED") return false;
+    const exStart = new Date(existing.scheduledAt).getTime();
+    const exEnd = exStart + existing.durationMinutes * 60_000;
+    return newStart < exEnd && newEnd > exStart;
+  });
+
+  if (overlap) {
+    throw new Error("You already have an overlapping scheduled interview at this time");
+  }
+
+  const interview: Interview = {
+    id: `int_${Date.now()}`,
+    applicationId,
+    scheduledAt: new Date(input.scheduledAt).toISOString(),
+    durationMinutes: input.durationMinutes,
+    location: input.location,
+    status: "SCHEDULED",
+    createdAt: new Date().toISOString(),
+  };
+
+  interviewsState.push(interview);
+  return { success: true, interview };
+}
+
+export async function mockCancelInterview(
+  interviewId: string
+): Promise<{ success: boolean; interview: Interview }> {
+  await delay();
+  const idx = interviewsState.findIndex((i) => i.id === interviewId);
+  if (idx === -1) {
+    throw new Error("Interview not found");
+  }
+  interviewsState[idx] = {
+    ...interviewsState[idx],
+    status: "CANCELLED",
+  };
+  return { success: true, interview: interviewsState[idx] };
+}
+
 export async function mockGetCandidateApplications(
   candidateId: string
 ): Promise<{ success: boolean; count: number; applications: Application[] }> {
   await delay();
-  const list = applicationsState.filter((app) => app.candidateId === candidateId);
+  const list = applicationsState
+    .filter((app) => app.candidateId === candidateId)
+    .map((app) => ({
+      ...app,
+      interviews: interviewsState.filter((i) => i.applicationId === app.id),
+    }));
   return {
     success: true,
     count: list.length,
@@ -675,6 +746,10 @@ export async function mockGetRecruiterApplicants(
   const results = targetJobs.map((job) => {
     const applicants = applicationsState
       .filter((app) => app.jobId === job.id)
+      .map((app) => ({
+        ...app,
+        interviews: interviewsState.filter((i) => i.applicationId === app.id),
+      }))
       .sort((a, b) => b.matchScore - a.matchScore);
 
     return { job, applicants };

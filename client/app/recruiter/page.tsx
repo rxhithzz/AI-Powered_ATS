@@ -10,7 +10,7 @@ import {
   resolveAssetUrl,
   toBackendStatus,
 } from "@/lib/api";
-import { Application, ApplicationStatus, Job } from "@/lib/types";
+import { Application, ApplicationStatus, Interview, Job } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +29,9 @@ import {
 import {
   ArrowDownUp,
   Briefcase,
+  Calendar,
   CheckCircle2,
+  Clock,
   ExternalLink,
   FileText,
   MapPin,
@@ -60,6 +62,12 @@ export default function RecruiterDashboard() {
   // Status update tracking
   const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
   const [updatingJobId, setUpdatingJobId] = useState<string | null>(null);
+  const [schedulingAppId, setSchedulingAppId] = useState<string | null>(null);
+  const [interviewDateTime, setInterviewDateTime] = useState<string>("");
+  const [interviewDuration, setInterviewDuration] = useState<number>(45);
+  const [interviewLocation, setInterviewLocation] = useState<string>("");
+  const [isSchedulingInterview, setIsSchedulingInterview] = useState(false);
+  const [cancellingInterviewId, setCancellingInterviewId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -238,6 +246,103 @@ export default function RecruiterDashboard() {
       });
     } finally {
       setUpdatingJobId(null);
+    }
+  };
+
+  const openScheduleForm = (appId: string) => {
+    if (schedulingAppId === appId) {
+      setSchedulingAppId(null);
+      return;
+    }
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    tomorrow.setMinutes(0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const localDefault = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(
+      tomorrow.getDate()
+    )}T${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}`;
+
+    setInterviewDateTime(localDefault);
+    setInterviewDuration(45);
+    setInterviewLocation("");
+    setSchedulingAppId(appId);
+  };
+
+  const handleScheduleInterview = async (e: React.FormEvent, appId: string) => {
+    e.preventDefault();
+    if (!interviewDateTime || !interviewLocation.trim()) {
+      setBannerMessage({
+        type: "error",
+        text: "Please enter a date/time and a location or meeting link.",
+      });
+      return;
+    }
+
+    setIsSchedulingInterview(true);
+    setBannerMessage(null);
+    try {
+      const utcIso = new Date(interviewDateTime).toISOString();
+      const created: Interview = await api.interviews.schedule(appId, {
+        scheduledAt: utcIso,
+        durationMinutes: Number(interviewDuration),
+        location: interviewLocation.trim(),
+      });
+
+      setJobApplicantGroups((prev) =>
+        prev.map((group) => ({
+          ...group,
+          applicants: group.applicants.map((a) =>
+            a.id === appId
+              ? { ...a, interviews: [...(a.interviews || []), created] }
+              : a
+          ),
+        }))
+      );
+      setSchedulingAppId(null);
+      setBannerMessage({
+        type: "success",
+        text: "Interview scheduled successfully.",
+      });
+    } catch (err: unknown) {
+      setBannerMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to schedule interview.",
+      });
+    } finally {
+      setIsSchedulingInterview(false);
+    }
+  };
+
+  const handleCancelInterview = async (appId: string, interviewId: string) => {
+    setCancellingInterviewId(interviewId);
+    setBannerMessage(null);
+    try {
+      const updated = await api.interviews.cancel(interviewId);
+      setJobApplicantGroups((prev) =>
+        prev.map((group) => ({
+          ...group,
+          applicants: group.applicants.map((a) =>
+            a.id === appId
+              ? {
+                  ...a,
+                  interviews: (a.interviews || []).map((i) =>
+                    i.id === interviewId ? { ...i, status: updated.status } : i
+                  ),
+                }
+              : a
+          ),
+        }))
+      );
+      setBannerMessage({
+        type: "success",
+        text: "Interview cancelled.",
+      });
+    } catch (err: unknown) {
+      setBannerMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to cancel interview.",
+      });
+    } finally {
+      setCancellingInterviewId(null);
     }
   };
 
@@ -525,6 +630,7 @@ export default function RecruiterDashboard() {
                   <TableHead>Skills Matched</TableHead>
                   <TableHead>Resume</TableHead>
                   <TableHead>Status & Decision</TableHead>
+                  <TableHead>Interviews</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -629,6 +735,134 @@ export default function RecruiterDashboard() {
                         </select>
                         {updatingAppId === app.id && (
                           <Spinner size="sm" className="text-indigo-600 shrink-0" />
+                        )}
+                      </div>
+                    </TableCell>
+
+                    {/* Interviews */}
+                    <TableCell>
+                      <div className="space-y-2 min-w-[210px]">
+                        {(app.interviews || []).map((interview) => {
+                          const isCancelled = interview.status === "CANCELLED";
+                          return (
+                            <div
+                              key={interview.id}
+                              className={`text-xs rounded-lg border p-2 space-y-1 ${
+                                isCancelled
+                                  ? "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900/40 line-through"
+                                  : "border-indigo-200 bg-indigo-50/50 text-slate-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-slate-200"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold flex items-center gap-1">
+                                  <Calendar className="w-3 h-3 text-indigo-500 shrink-0" />
+                                  {new Date(interview.scheduledAt).toLocaleString(undefined, {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })}
+                                </span>
+                                {!isCancelled && (
+                                  <button
+                                    type="button"
+                                    disabled={cancellingInterviewId === interview.id}
+                                    onClick={() => handleCancelInterview(app.id, interview.id)}
+                                    className="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50"
+                                  >
+                                    {cancellingInterviewId === interview.id ? "Cancelling..." : "Cancel"}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                <span className="flex items-center gap-1">
+                                  <Clock className="w-3 h-3" /> {interview.durationMinutes}m
+                                </span>
+                                <span>•</span>
+                                <span className="truncate max-w-[140px]" title={interview.location}>
+                                  {interview.location}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="text-xs h-7 px-2.5"
+                          onClick={() => openScheduleForm(app.id)}
+                          leftIcon={<Calendar className="w-3 h-3" />}
+                        >
+                          {schedulingAppId === app.id ? "Close form" : "Schedule interview"}
+                        </Button>
+
+                        {schedulingAppId === app.id && (
+                          <form
+                            onSubmit={(e) => handleScheduleInterview(e, app.id)}
+                            className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-2 shadow-sm"
+                          >
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                                Date & Time (Local)
+                              </label>
+                              <input
+                                type="datetime-local"
+                                value={interviewDateTime}
+                                onChange={(e) => setInterviewDateTime(e.target.value)}
+                                required
+                                className="w-full text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                                  Duration (min)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={15}
+                                  max={180}
+                                  value={interviewDuration}
+                                  onChange={(e) => setInterviewDuration(Number(e.target.value))}
+                                  required
+                                  className="w-full text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-0.5">
+                                  Location / Link
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Meet URL or Room"
+                                  value={interviewLocation}
+                                  onChange={(e) => setInterviewLocation(e.target.value)}
+                                  required
+                                  className="w-full text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex justify-end gap-1.5 pt-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setSchedulingAppId(null)}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-7 px-2.5 text-xs"
+                                isLoading={isSchedulingInterview}
+                              >
+                                Save
+                              </Button>
+                            </div>
+                          </form>
                         )}
                       </div>
                     </TableCell>

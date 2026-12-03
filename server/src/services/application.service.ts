@@ -120,6 +120,9 @@ export class ApplicationService {
             },
           },
         },
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -133,6 +136,7 @@ export class ApplicationService {
       candidateId: app.candidateId,
       matchScore: app.matchScore,
       status: app.status,
+      interviews: app.interviews,
       appliedAt: app.createdAt.toISOString(),
       createdAt: app.createdAt,
     }));
@@ -173,6 +177,9 @@ export class ApplicationService {
             },
           },
         },
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+        },
       },
       orderBy: { matchScore: "desc" },
     });
@@ -190,6 +197,7 @@ export class ApplicationService {
       skills: app.candidate.candidateSkills.map((s) => s.skill),
       skillsMatched: app.candidate.candidateSkills.map((s) => s.skill),
       status: app.status,
+      interviews: app.interviews,
       appliedAt: app.createdAt.toISOString(),
     }));
   }

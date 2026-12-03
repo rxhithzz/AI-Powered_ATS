@@ -3,6 +3,7 @@ import {
   CandidateProfile,
   CandidateSkill,
   CreateJobInput,
+  Interview,
   Job,
   Role,
   User,
@@ -10,8 +11,10 @@ import {
 import {
   mockAddCandidateSkills,
   mockApplyToJob,
+  mockCancelInterview,
   mockCreateJob,
   mockDeleteCandidateSkill,
+  mockGetApplicationInterviews,
   mockGetCandidateApplications,
   mockGetCandidateProfile,
   mockGetCandidateSkills,
@@ -21,6 +24,7 @@ import {
   mockGetRecruiterApplicants,
   mockLogin,
   mockRegister,
+  mockScheduleInterview,
   mockUpdateApplicationStatus,
   mockUpdateJobStatus,
   mockUploadResume,
@@ -181,6 +185,7 @@ function normalizeApplication(rawApp: any): Application {
       ? rawApp.skills
       : [],
     skillsMissing: Array.isArray(rawApp.skillsMissing) ? rawApp.skillsMissing : [],
+    interviews: Array.isArray(rawApp.interviews) ? rawApp.interviews : [],
     status: formatApplicationStatus(rawApp.status) as Application["status"],
   };
 }
@@ -507,6 +512,52 @@ export const api = {
       }
 
       return rawData && "application" in rawData ? rawData.application : rawData;
+    },
+  },
+
+  interviews: {
+    async listForApplication(applicationId: string): Promise<Interview[]> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockGetApplicationInterviews(applicationId);
+      } else {
+        rawData = await request<any>(`/applications/${applicationId}/interviews`, {
+          method: "GET",
+        });
+      }
+
+      const list = Array.isArray(rawData) ? rawData : rawData?.interviews || rawData?.data || [];
+      return list;
+    },
+
+    async schedule(
+      applicationId: string,
+      input: { scheduledAt: string; durationMinutes: number; location: string }
+    ): Promise<Interview> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockScheduleInterview(applicationId, input);
+      } else {
+        rawData = await request<any>(`/applications/${applicationId}/interviews`, {
+          method: "POST",
+          body: JSON.stringify(input),
+        });
+      }
+
+      return rawData && "interview" in rawData ? rawData.interview : rawData;
+    },
+
+    async cancel(interviewId: string): Promise<Interview> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockCancelInterview(interviewId);
+      } else {
+        rawData = await request<any>(`/interviews/${interviewId}/cancel`, {
+          method: "PATCH",
+        });
+      }
+
+      return rawData && "interview" in rawData ? rawData.interview : rawData;
     },
   },
 };

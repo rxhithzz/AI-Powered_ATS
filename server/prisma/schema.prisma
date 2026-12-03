@@ -31,6 +31,12 @@ enum ApplicationStatus {
   OFFERED
 }
 
+enum InterviewStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
 model User {
   id           String           @id @default(uuid())
   email        String           @unique
@@ -111,12 +117,28 @@ model Application {
   createdAt   DateTime          @default(now())
 
   // Relations
-  job       Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  candidate User               @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  events    ApplicationEvent[]
+  job        Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate  User               @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  events     ApplicationEvent[]
+  interviews Interview[]
 
   @@unique([jobId, candidateId])
   @@map("applications")
+}
+
+model Interview {
+  id              String          @id @default(uuid())
+  applicationId   String
+  scheduledAt     DateTime
+  durationMinutes Int
+  location        String
+  status          InterviewStatus @default(SCHEDULED)
+  createdAt       DateTime        @default(now())
+
+  // Relations
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("interviews")
 }
 
 model ApplicationEvent {

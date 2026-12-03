@@ -50,6 +50,18 @@ export type ApplicationStatus =
   | "Rejected"
   | "Offered";
 
+export type InterviewStatus = "SCHEDULED" | "CANCELLED" | "COMPLETED";
+
+export interface Interview {
+  id: string;
+  applicationId: string;
+  scheduledAt: string; // UTC ISO string
+  durationMinutes: number;
+  location: string;
+  status: InterviewStatus;
+  createdAt: string;
+}
+
 export interface Application {
   id: string;
   jobId: string;
@@ -65,6 +77,7 @@ export interface Application {
   skillsMatched: string[];
   skillsMissing?: string[];
   status: ApplicationStatus;
+  interviews?: Interview[];
   appliedAt: string;
   notes?: string;
 }

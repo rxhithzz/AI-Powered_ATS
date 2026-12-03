@@ -23,9 +23,12 @@ import {
 } from "@/components/ui/table";
 import {
   Briefcase,
+  Calendar,
   CheckCircle2,
+  Clock,
   ExternalLink,
   FileText,
+  MapPin,
   Plus,
   Sparkles,
   TrendingUp,
@@ -485,6 +488,7 @@ export default function CandidateDashboard() {
                           <TableHead>Role & Company</TableHead>
                           <TableHead>AI Match</TableHead>
                           <TableHead>Status</TableHead>
+                          <TableHead>Upcoming Interview</TableHead>
                           <TableHead>Applied Date</TableHead>
                           <TableHead className="text-right">Action</TableHead>
                         </TableRow>
@@ -509,6 +513,45 @@ export default function CandidateDashboard() {
                               <Badge variant={getStatusBadgeVariant(app.status)}>
                                 {formatApplicationStatus(app.status)}
                               </Badge>
+                            </TableCell>
+
+                            <TableCell>
+                              {(() => {
+                                const upcoming = (app.interviews || [])
+                                  .filter((i) => i.status === "SCHEDULED")
+                                  .sort(
+                                    (a, b) =>
+                                      new Date(a.scheduledAt).getTime() -
+                                      new Date(b.scheduledAt).getTime()
+                                  )[0];
+                                if (!upcoming) {
+                                  return (
+                                    <span className="text-xs text-slate-400">
+                                      None scheduled
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <div className="text-xs space-y-0.5">
+                                    <div className="font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                      {new Date(upcoming.scheduledAt).toLocaleString(undefined, {
+                                        dateStyle: "medium",
+                                        timeStyle: "short",
+                                      })}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                                      <span className="flex items-center gap-1">
+                                        <Clock className="w-3 h-3" /> {upcoming.durationMinutes}m
+                                      </span>
+                                      <span>•</span>
+                                      <span className="flex items-center gap-1 truncate max-w-[160px]" title={upcoming.location}>
+                                        <MapPin className="w-3 h-3 shrink-0" /> {upcoming.location}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                             </TableCell>
 
                             <TableCell className="text-xs text-slate-500">
