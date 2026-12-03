@@ -38,6 +38,23 @@ export const getCandidateSkillsController = async (
   }
 };
 
+export const deleteManualSkillController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const candidateId = req.user!.userId;
+    const skillId = req.params.id;
+    await candidateService.deleteManualSkill(candidateId, skillId);
+    res.status(200).json({
+      success: true,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getCandidateApplicationsController = async (
   req: Request,
   res: Response,

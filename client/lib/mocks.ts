@@ -1,4 +1,4 @@
-import { Application, CandidateProfile, Job, Role, User } from "./types";
+import { Application, CandidateProfile, CandidateSkill, Job, Role, User } from "./types";
 
 const delay = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -269,6 +269,14 @@ const applicationsState: Application[] = [...MOCK_APPLICATIONS];
 const candidateProfiles: Record<string, CandidateProfile> = {
   usr_cand_01: { ...MOCK_CANDIDATE_PROFILE },
 };
+const candidateSkillsState: Record<string, CandidateSkill[]> = {
+  usr_cand_01: MOCK_CANDIDATE_PROFILE.extractedSkills.map((skill, idx) => ({
+    id: `skill_cand_01_${idx}`,
+    candidateId: "usr_cand_01",
+    skill,
+    source: "PARSED",
+  })),
+};
 
 export async function mockLogin(
   email: string,
@@ -481,11 +489,86 @@ export async function mockUploadResume(
   };
 
   candidateProfiles[userId] = profile;
+
+  const existingManual = (candidateSkillsState[userId] || []).filter(
+    (s) => s.source === "MANUAL"
+  );
+  const parsedEntries: CandidateSkill[] = standardExtracted.map((skill, idx) => ({
+    id: `skill_${userId}_parsed_${Date.now()}_${idx}`,
+    candidateId: userId,
+    skill,
+    source: "PARSED",
+  }));
+  candidateSkillsState[userId] = [...parsedEntries, ...existingManual].sort((a, b) =>
+    a.skill.localeCompare(b.skill)
+  );
+
   return {
     success: true,
     profile,
     extractedSkills: standardExtracted,
   };
+}
+
+export async function mockGetCandidateSkills(
+  candidateId: string
+): Promise<{ success: boolean; count: number; skills: CandidateSkill[] }> {
+  await delay();
+  const list = candidateSkillsState[candidateId] || [];
+  return {
+    success: true,
+    count: list.length,
+    skills: [...list],
+  };
+}
+
+export async function mockAddCandidateSkills(
+  candidateId: string,
+  skills: string[]
+): Promise<{ success: boolean; message: string; skills: CandidateSkill[] }> {
+  await delay();
+  const current = candidateSkillsState[candidateId] || [];
+  const existingSet = new Set(current.map((s) => s.skill.toLowerCase()));
+
+  const additions: CandidateSkill[] = skills
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !existingSet.has(s.toLowerCase()))
+    .map((skill, idx) => {
+      existingSet.add(skill.toLowerCase());
+      return {
+        id: `skill_${candidateId}_manual_${Date.now()}_${idx}`,
+        candidateId,
+        skill,
+        source: "MANUAL",
+      };
+    });
+
+  const updated = [...current, ...additions].sort((a, b) => a.skill.localeCompare(b.skill));
+  candidateSkillsState[candidateId] = updated;
+
+  return {
+    success: true,
+    message: "Skills added successfully",
+    skills: [...updated],
+  };
+}
+
+export async function mockDeleteCandidateSkill(
+  skillId: string,
+  candidateId = "usr_cand_01"
+): Promise<{ success: boolean }> {
+  await delay();
+  const current = candidateSkillsState[candidateId] || [];
+  const target = current.find(
+    (s) => s.id === skillId && s.source === "MANUAL"
+  );
+
+  if (!target) {
+    throw new Error("Manual skill not found");
+  }
+
+  candidateSkillsState[candidateId] = current.filter((s) => s.id !== skillId);
+  return { success: true };
 }
 
 export async function mockGetCandidateApplications(

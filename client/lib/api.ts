@@ -1,16 +1,20 @@
 import {
   Application,
   CandidateProfile,
+  CandidateSkill,
   CreateJobInput,
   Job,
   Role,
   User,
 } from "./types";
 import {
+  mockAddCandidateSkills,
   mockApplyToJob,
   mockCreateJob,
+  mockDeleteCandidateSkill,
   mockGetCandidateApplications,
   mockGetCandidateProfile,
+  mockGetCandidateSkills,
   mockGetJobById,
   mockGetJobs,
   mockGetMe,
@@ -139,6 +143,20 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   }
 
   return response.json();
+}
+
+function normalizeCandidateSkills(rawData: any): CandidateSkill[] {
+  const list = Array.isArray(rawData) ? rawData : rawData?.skills || rawData?.data || [];
+  return list.map((item: any, idx: number) =>
+    typeof item === "string"
+      ? { id: `skill_${idx}_${item}`, skill: item, source: "MANUAL" as const }
+      : {
+          id: item.id || `skill_${idx}_${item.skill}`,
+          candidateId: item.candidateId,
+          skill: item.skill,
+          source: item.source === "PARSED" ? "PARSED" : "MANUAL",
+        }
+  );
 }
 
 export const api = {
@@ -330,6 +348,43 @@ export const api = {
 
       const app = rawData && "application" in rawData ? rawData.application : rawData;
       return app;
+    },
+
+    async getSkills(userId?: string): Promise<CandidateSkill[]> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockGetCandidateSkills(userId || "usr_cand_01");
+      } else {
+        rawData = await request<any>("/candidate/skills", {
+          method: "GET",
+        });
+      }
+
+      return normalizeCandidateSkills(rawData);
+    },
+
+    async addSkills(skills: string[], userId?: string): Promise<CandidateSkill[]> {
+      let rawData: any;
+      if (USE_MOCKS) {
+        rawData = await mockAddCandidateSkills(userId || "usr_cand_01", skills);
+      } else {
+        rawData = await request<any>("/candidate/skills", {
+          method: "POST",
+          body: JSON.stringify({ skills }),
+        });
+      }
+
+      return normalizeCandidateSkills(rawData);
+    },
+
+    async deleteSkill(id: string, userId?: string): Promise<{ success: boolean }> {
+      if (USE_MOCKS) {
+        return mockDeleteCandidateSkill(id, userId || "usr_cand_01");
+      }
+
+      return request<{ success: boolean }>(`/candidate/skills/${id}`, {
+        method: "DELETE",
+      });
     },
   },
 

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { Role } from "@prisma/client";
 import {
   addManualSkillsController,
+  deleteManualSkillController,
   getCandidateApplicationsController,
   getCandidateProfileController,
   getCandidateSkillsController,
@@ -25,6 +26,14 @@ router.post(
 
 // GET /candidate/skills (Get all skills of authenticated candidate)
 router.get("/skills", requireAuth, requireRole(Role.CANDIDATE), getCandidateSkillsController);
+
+// DELETE /candidate/skills/:id (Delete a MANUAL skill of authenticated candidate)
+router.delete(
+  "/skills/:id",
+  requireAuth,
+  requireRole(Role.CANDIDATE),
+  deleteManualSkillController
+);
 
 // GET /candidate/applications (Authenticated candidate's applications with job titles)
 router.get(

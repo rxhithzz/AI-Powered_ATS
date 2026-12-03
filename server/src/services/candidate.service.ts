@@ -1,6 +1,7 @@
 import pdf from "pdf-parse";
 import { SkillSource } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { NotFoundError } from "../lib/errors";
 import { storageService } from "./storage.service";
 import { aiService, normalizeSkillWithAlias } from "./ai.service";
 
@@ -110,6 +111,24 @@ export class CandidateService {
       where: { candidateId },
       orderBy: { skill: "asc" },
     });
+  }
+
+  /**
+   * Delete a MANUAL skill belonging to the authenticated candidate.
+   * Returns 404 if not found, owned by another candidate, or not MANUAL.
+   */
+  async deleteManualSkill(candidateId: string, skillId: string) {
+    const result = await prisma.candidateSkill.deleteMany({
+      where: {
+        id: skillId,
+        candidateId,
+        source: SkillSource.MANUAL,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundError("Manual skill not found");
+    }
   }
 
   /**

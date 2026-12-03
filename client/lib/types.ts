@@ -67,6 +67,13 @@ export interface Application {
   notes?: string;
 }
 
+export interface CandidateSkill {
+  id: string;
+  candidateId?: string;
+  skill: string;
+  source: "PARSED" | "MANUAL";
+}
+
 export interface CandidateProfile {
   id: string;
   userId: string;

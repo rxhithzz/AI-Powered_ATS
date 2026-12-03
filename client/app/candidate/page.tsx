@@ -5,9 +5,10 @@ import Link from "next/link";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { useAuth } from "@/context/auth-context";
 import { api, formatApplicationStatus, toBackendStatus } from "@/lib/api";
-import { Application, CandidateProfile } from "@/lib/types";
+import { Application, CandidateProfile, CandidateSkill } from "@/lib/types";
 import { formatFileSize, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
@@ -25,9 +26,11 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Plus,
   Sparkles,
   TrendingUp,
   UploadCloud,
+  X,
 } from "lucide-react";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -38,6 +41,11 @@ export default function CandidateDashboard() {
 
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [skills, setSkills] = useState<CandidateSkill[]>([]);
+  const [skillInput, setSkillInput] = useState("");
+  const [isAddingSkill, setIsAddingSkill] = useState(false);
+  const [deletingSkillId, setDeletingSkillId] = useState<string | null>(null);
+  const [skillError, setSkillError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -47,14 +55,16 @@ export default function CandidateDashboard() {
     if (!user) return;
     setLoading(true);
     try {
-      const [rawProfile, rawApps]: any = await Promise.all([
+      const [rawProfile, rawApps, candidateSkills]: any = await Promise.all([
         api.candidate.getProfile(user.id),
         api.candidate.getApplications(user.id),
+        api.candidate.getSkills(user.id),
       ]);
       const userProfile = rawProfile && "profile" in rawProfile ? rawProfile.profile : rawProfile;
       const userApps = Array.isArray(rawApps) ? rawApps : rawApps?.applications || rawApps?.data || [];
       setProfile(userProfile);
       setApplications(userApps);
+      setSkills(Array.isArray(candidateSkills) ? candidateSkills : []);
     } catch (err) {
       console.error("Failed to load candidate data", err);
     } finally {
@@ -98,6 +108,8 @@ export default function CandidateDashboard() {
     try {
       const result = await api.candidate.uploadResume(user.id, file);
       setProfile(result.profile);
+      const refreshedSkills = await api.candidate.getSkills(user.id);
+      setSkills(refreshedSkills);
       setUploadSuccess(
         `Resume "${file.name}" uploaded successfully! Extracted ${result.extractedSkills.length} key skills.`
       );
@@ -110,6 +122,49 @@ export default function CandidateDashboard() {
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleAddSkill = async () => {
+    const trimmed = skillInput.trim();
+    if (!trimmed || !user) return;
+
+    setSkillError(null);
+    setIsAddingSkill(true);
+    try {
+      const updatedSkills = await api.candidate.addSkills([trimmed], user.id);
+      setSkills(updatedSkills);
+      setSkillInput("");
+    } catch (err: unknown) {
+      setSkillError(
+        err instanceof Error ? err.message : "Failed to save skill. Please try again."
+      );
+    } finally {
+      setIsAddingSkill(false);
+    }
+  };
+
+  const handleSkillKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAddSkill();
+    }
+  };
+
+  const handleRemoveSkill = async (skillId: string) => {
+    if (!user) return;
+    setSkillError(null);
+    setDeletingSkillId(skillId);
+    try {
+      await api.candidate.deleteSkill(skillId, user.id);
+      const refreshedSkills = await api.candidate.getSkills(user.id);
+      setSkills(refreshedSkills);
+    } catch (err: unknown) {
+      setSkillError(
+        err instanceof Error ? err.message : "Failed to delete skill. Please try again."
+      );
+    } finally {
+      setDeletingSkillId(null);
     }
   };
 
@@ -297,6 +352,88 @@ export default function CandidateDashboard() {
                   ) : (
                     <div className="text-center py-6 text-slate-400 text-xs">
                       Upload your PDF resume above to extract technical skills automatically.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Manual Skills Card */}
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-indigo-600" />
+                      Manual Skills
+                    </CardTitle>
+                    <Badge variant="secondary" className="text-xs">
+                      {skills.length} Total
+                    </Badge>
+                  </div>
+                  <CardDescription>
+                    Add or manage skills directly on your profile
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {skillError && (
+                    <ErrorBanner
+                      title="Could not save skill"
+                      message={skillError}
+                      onDismiss={() => setSkillError(null)}
+                    />
+                  )}
+
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Type a skill (e.g. Docker) & press Enter"
+                      value={skillInput}
+                      onChange={(e) => setSkillInput(e.target.value)}
+                      onKeyDown={handleSkillKeyDown}
+                      disabled={isAddingSkill}
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={handleAddSkill}
+                      isLoading={isAddingSkill}
+                      disabled={!skillInput.trim() || isAddingSkill}
+                      leftIcon={!isAddingSkill ? <Plus className="w-4 h-4" /> : undefined}
+                    >
+                      Add
+                    </Button>
+                  </div>
+
+                  {skills.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {skills.map((item) => {
+                        const isDeleting = deletingSkillId === item.id;
+                        return (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-1.5 bg-indigo-50/80 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs px-2.5 py-1 rounded-full font-medium"
+                          >
+                            {item.skill}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSkill(item.id)}
+                              disabled={isDeleting || isAddingSkill}
+                              aria-label={`Remove ${item.skill}`}
+                              className="hover:text-rose-600 transition-colors disabled:opacity-50"
+                            >
+                              {isDeleting ? (
+                                <Spinner size="sm" className="w-3 h-3" />
+                              ) : (
+                                <X className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 text-slate-400 text-xs">
+                      No skills added yet. Type a skill above to add it.
                     </div>
                   )}
                 </CardContent>
