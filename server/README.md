@@ -119,6 +119,17 @@ UPLOAD_DIR=uploads
 npx prisma db push
 ```
 
+### 5b. Reset & Seed Demo Data
+To clear the main `ats_db` database and populate fresh demo accounts, jobs, applications, and a scheduled interview:
+```bash
+npm run db:seed
+```
+`npm run db:reset` is an alias for `npm run db:seed`:
+```bash
+npm run db:reset
+```
+*(Safety check: the script connects to `DATABASE_URL` and refuses to run if the database name ends in `_test`.)*
+
 ### 6. Run Unit Tests
 ```bash
 npm test
