@@ -125,9 +125,23 @@ export function normalizeJob(rawJob: any): Job {
       ? `${rawJob.recruiter.email.split("@")[0]}'s Tech`
       : "Tech Innovators");
 
+  const status: "OPEN" | "CLOSED" =
+    String(rawJob.status || "OPEN").toUpperCase() === "CLOSED" ? "CLOSED" : "OPEN";
+
+  const applicantCount =
+    typeof rawJob.applicantCount === "number"
+      ? rawJob.applicantCount
+      : typeof rawJob._count?.applications === "number"
+      ? rawJob._count.applications
+      : Array.isArray(rawJob.applications)
+      ? rawJob.applications.length
+      : undefined;
+
   return {
     ...rawJob,
     company,
+    status,
+    applicantCount,
     type: rawJob.type || "Full-time",
     requirements: Array.isArray(rawJob.requirements) ? rawJob.requirements : [],
     skills,
@@ -464,10 +478,15 @@ export const api = {
             api.jobs.getById(jobId),
             request<any>(`/jobs/${jobId}/applicants`, { method: "GET" }),
           ]);
-          const applicants = Array.isArray(appRes) ? appRes : appRes?.applicants || [];
+          const applicants = (
+            Array.isArray(appRes) ? appRes : appRes?.applicants || []
+          ).map(normalizeApplication);
           return [
             {
-              job: jobRes!,
+              job: {
+                ...jobRes!,
+                applicantCount: jobRes?.applicantCount ?? applicants.length,
+              },
               applicants,
             },
           ];
@@ -476,6 +495,37 @@ export const api = {
         }
       } else {
         rawData = await request<any>(`/recruiter/jobs`, { method: "GET" });
+        const jobsList = Array.isArray(rawData)
+          ? rawData
+          : rawData?.jobs || rawData?.data || [];
+
+        const groups = await Promise.all(
+          jobsList.map(async (item: any) => {
+            const normalizedJob = normalizeJob(item);
+            if (Array.isArray(item.applications)) {
+              return {
+                job: normalizedJob,
+                applicants: item.applications.map(normalizeApplication),
+              };
+            }
+            if ((normalizedJob.applicantCount ?? 0) > 0) {
+              try {
+                const appRes = await request<any>(
+                  `/jobs/${normalizedJob.id}/applicants`,
+                  { method: "GET" }
+                );
+                const applicants = (
+                  Array.isArray(appRes) ? appRes : appRes?.applicants || []
+                ).map(normalizeApplication);
+                return { job: normalizedJob, applicants };
+              } catch {
+                return { job: normalizedJob, applicants: [] };
+              }
+            }
+            return { job: normalizedJob, applicants: [] };
+          })
+        );
+        return groups;
       }
 
       const rawList = Array.isArray(rawData)
@@ -486,12 +536,14 @@ export const api = {
         if (item.job && Array.isArray(item.applicants)) {
           return {
             job: normalizeJob(item.job),
-            applicants: item.applicants,
+            applicants: item.applicants.map(normalizeApplication),
           };
         }
         return {
           job: normalizeJob(item),
-          applicants: item.applications || [],
+          applicants: Array.isArray(item.applications)
+            ? item.applications.map(normalizeApplication)
+            : [],
         };
       });
     },

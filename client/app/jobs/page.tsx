@@ -175,20 +175,31 @@ export default function JobsPage() {
           </Card>
         ) : (
           <div className="grid gap-4">
-            {jobs.map((job) => (
-              <Link key={job.id} href={`/jobs/${job.id}`} className="block group">
-                <Card className="hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md transition-all">
-                  <CardContent className="p-6">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                            {job.title}
-                          </h3>
-                          <Badge variant="outline" className="text-xs font-medium">
-                            {job.type}
-                          </Badge>
-                        </div>
+            {jobs.map((job) => {
+              const isClosed = job.status === "CLOSED";
+              return (
+                <Link key={job.id} href={`/jobs/${job.id}`} className="block group">
+                  <Card
+                    className={`hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md transition-all ${
+                      isClosed ? "opacity-75" : ""
+                    }`}
+                  >
+                    <CardContent className="p-6">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="space-y-2 flex-1">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                              {job.title}
+                            </h3>
+                            {isClosed && (
+                              <Badge variant="danger" className="text-[11px]">
+                                CLOSED
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className="text-xs font-medium">
+                              {job.type}
+                            </Badge>
+                          </div>
 
                         <div className="flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400 flex-wrap">
                           <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
@@ -232,20 +243,27 @@ export default function JobsPage() {
                         <span className="text-xs text-slate-400">
                           Posted recently
                         </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-300"
-                          rightIcon={<ChevronRight className="w-4 h-4" />}
-                        >
-                          View Details
-                        </Button>
+                        {isClosed ? (
+                          <span className="text-xs font-medium text-slate-400 opacity-60 px-2 py-1">
+                            Applications closed
+                          </span>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-300"
+                            rightIcon={<ChevronRight className="w-4 h-4" />}
+                          >
+                            View Details
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </CardContent>
                 </Card>
               </Link>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

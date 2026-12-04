@@ -77,10 +77,7 @@ export default function RecruiterDashboard() {
     if (!user) return;
     setLoading(true);
     try {
-      const data: any = await api.recruiter.getApplicants(
-        user.id,
-        selectedJobId === "all" ? undefined : selectedJobId
-      );
+      const data: any = await api.recruiter.getApplicants(user.id);
       const groups = Array.isArray(data) ? data : data?.jobs || data?.applicants || data?.data || [];
       setJobApplicantGroups(groups);
     } catch (err) {
@@ -89,7 +86,7 @@ export default function RecruiterDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [user, selectedJobId]);
+  }, [user]);
 
   useEffect(() => {
     loadData();
@@ -346,6 +343,44 @@ export default function RecruiterDashboard() {
     }
   };
 
+  const totalApplicantCount = Array.isArray(jobApplicantGroups)
+    ? jobApplicantGroups.reduce(
+        (sum, group) =>
+          sum + (group.job?.applicantCount ?? (Array.isArray(group.applicants) ? group.applicants.length : 0)),
+        0
+      )
+    : 0;
+
+  // Sort jobs for filter dropdown: OPEN first, then CLOSED, each group by title
+  const sortedJobGroups = Array.isArray(jobApplicantGroups)
+    ? [...jobApplicantGroups].sort((a, b) => {
+        const statusOrderA = a.job?.status === "CLOSED" ? 1 : 0;
+        const statusOrderB = b.job?.status === "CLOSED" ? 1 : 0;
+        if (statusOrderA !== statusOrderB) return statusOrderA - statusOrderB;
+        return (a.job?.title || "").localeCompare(b.job?.title || "");
+      })
+    : [];
+
+  // Track duplicate titles/locations to disambiguate dropdown entries
+  const titleCounts = new Map<string, number>();
+  const titleLocationCounts = new Map<string, number>();
+  for (const { job } of sortedJobGroups) {
+    const tKey = (job.title || "").trim().toLowerCase();
+    const tlKey = `${tKey}::${(job.location || "").trim().toLowerCase()}`;
+    titleCounts.set(tKey, (titleCounts.get(tKey) || 0) + 1);
+    titleLocationCounts.set(tlKey, (titleLocationCounts.get(tlKey) || 0) + 1);
+  }
+
+  const getDisambiguatedTitle = (job: Job) => {
+    const tKey = (job.title || "").trim().toLowerCase();
+    if ((titleCounts.get(tKey) || 0) <= 1) return job.title;
+    const tlKey = `${tKey}::${(job.location || "").trim().toLowerCase()}`;
+    if ((titleLocationCounts.get(tlKey) || 0) <= 1) {
+      return `${job.title} — ${job.location}`;
+    }
+    return `${job.title} — ${job.location} (${formatDate(job.createdAt)})`;
+  };
+
   // Flatten or filter applicants based on selection, ensuring sorted by match score
   const allApplicants = Array.isArray(jobApplicantGroups)
     ? jobApplicantGroups
@@ -524,9 +559,10 @@ export default function RecruiterDashboard() {
             </CardHeader>
             <CardContent>
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {jobApplicantGroups.map(({ job, applicants }) => {
+                {sortedJobGroups.map(({ job, applicants }) => {
                   const isClosed = job.status === "CLOSED";
                   const isUpdating = updatingJobId === job.id;
+                  const applicantCount = job.applicantCount ?? applicants.length;
                   return (
                     <div
                       key={job.id}
@@ -542,8 +578,8 @@ export default function RecruiterDashboard() {
                           </Badge>
                         </div>
                         <p className="text-xs text-slate-500">
-                          {job.location} • {applicants.length} applicant
-                          {applicants.length === 1 ? "" : "s"}
+                          {job.location} • {applicantCount} applicant
+                          {applicantCount === 1 ? "" : "s"}
                         </p>
                       </div>
                       <Button
@@ -588,12 +624,18 @@ export default function RecruiterDashboard() {
                 onChange={(e) => setSelectedJobId(e.target.value)}
                 className="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option value="all">All Jobs ({allApplicants.length} applicants)</option>
-                {jobApplicantGroups.map(({ job, applicants }) => (
-                  <option key={job.id} value={job.id}>
-                    {job.title} ({applicants.length})
-                  </option>
-                ))}
+                <option value="all">
+                  All Jobs ({totalApplicantCount} applicant{totalApplicantCount === 1 ? "" : "s"})
+                </option>
+                {sortedJobGroups.map(({ job, applicants }) => {
+                  const count = job.applicantCount ?? applicants.length;
+                  const statusLabel = job.status === "CLOSED" ? "Closed" : "Open";
+                  return (
+                    <option key={job.id} value={job.id}>
+                      {getDisambiguatedTitle(job)} ({count}) · {statusLabel}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>

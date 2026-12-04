@@ -25,6 +25,7 @@ export interface Job {
   requirements?: string[];
   skills: string[];
   status?: "OPEN" | "CLOSED";
+  applicantCount?: number;
   recruiterId: string;
   createdAt: string;
   recruiter?: {

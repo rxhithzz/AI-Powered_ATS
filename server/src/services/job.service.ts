@@ -149,7 +149,7 @@ export class JobService {
    * Recruiter: Get all jobs owned by the authenticated recruiter
    */
   async getRecruiterJobs(recruiterId: string) {
-    return prisma.job.findMany({
+    const jobs = await prisma.job.findMany({
       where: {
         recruiterId,
       },
@@ -171,6 +171,11 @@ export class JobService {
         createdAt: "desc",
       },
     });
+
+    return jobs.map((job) => ({
+      ...job,
+      applicantCount: job._count.applications,
+    }));
   }
 }
 

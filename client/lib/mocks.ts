@@ -752,7 +752,10 @@ export async function mockGetRecruiterApplicants(
       }))
       .sort((a, b) => b.matchScore - a.matchScore);
 
-    return { job, applicants };
+    return {
+      job: { ...job, applicantCount: applicants.length },
+      applicants,
+    };
   });
 
   return {

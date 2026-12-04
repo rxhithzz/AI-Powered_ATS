@@ -65,6 +65,10 @@ export default function JobDetailPage() {
   }, [id, user]);
 
   const handleApply = async () => {
+    if (job?.status === "CLOSED") {
+      return;
+    }
+
     if (!user) {
       router.push(`/login?redirect=/jobs/${id}`);
       return;
@@ -147,12 +151,20 @@ export default function JobDetailPage() {
                   {job.type}
                 </Badge>
                 <span className="text-xs text-slate-400 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> Open Position
+                  <Clock className="w-3.5 h-3.5" />{" "}
+                  {job.status === "CLOSED" ? "Position Closed" : "Open Position"}
                 </span>
               </div>
-              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white">
-                {job.title}
-              </h1>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white">
+                  {job.title}
+                </h1>
+                {job.status === "CLOSED" && (
+                  <Badge variant="danger" className="text-[11px]">
+                    CLOSED
+                  </Badge>
+                )}
+              </div>
               <div className="flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400 flex-wrap">
                 <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
                   <Building className="w-4 h-4 text-slate-400" />
@@ -190,6 +202,10 @@ export default function JobDetailPage() {
                     </Button>
                   </Link>
                 </div>
+              ) : job.status === "CLOSED" ? (
+                <Button variant="secondary" size="lg" disabled>
+                  Applications closed
+                </Button>
               ) : (
                 <Button
                   variant="primary"
@@ -298,16 +314,21 @@ export default function JobDetailPage() {
             <div className="text-sm text-slate-500">
               Reference ID: <code className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">{job.id}</code>
             </div>
-            {!hasApplied && (
-              <Button
-                variant="primary"
-                onClick={handleApply}
-                isLoading={isApplying}
-                leftIcon={!user ? <Lock className="w-4 h-4" /> : undefined}
-              >
-                {!user ? "Sign In to Apply" : "Apply for Position"}
-              </Button>
-            )}
+            {!hasApplied &&
+              (job.status === "CLOSED" ? (
+                <Button variant="secondary" disabled>
+                  Applications closed
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={handleApply}
+                  isLoading={isApplying}
+                  leftIcon={!user ? <Lock className="w-4 h-4" /> : undefined}
+                >
+                  {!user ? "Sign In to Apply" : "Apply for Position"}
+                </Button>
+              ))}
           </div>
         </CardContent>
       </Card>
